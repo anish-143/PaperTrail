@@ -1,6 +1,18 @@
 # PaperTrail
 
-PaperTrail is a local order tracker for a document services team. Operations can see upcoming deadlines, update orders and find the ten orders that need attention. Customers can check an order using their reference and email.
+PaperTrail helps a document services team track deadlines, update orders and choose ten orders to work on each morning. Customers can check their order with a reference and email.
+
+## Review the submission
+
+| Link | What to try |
+| --- | --- |
+| [Live operations dashboard](https://papertrail-anish-143.onrender.com/) | Open **Morning picks**, select `PT-1002`, enter a sample staff name and move Daniel’s order to Submitted. |
+| [Live customer tracking](https://papertrail-anish-143.onrender.com/customer) | In the same browser, enter `PT-1002` and `daniel.okoro@example.com` to see the updated stage. |
+| [Demo video · 3:20](https://github.com/anish-143/PaperTrail/raw/refs/heads/main/PaperTrail.mp4) | Follow Daniel’s order through both pages. The explanation of `shortlist()` starts at 2:30. |
+| [GitHub repository](https://github.com/anish-143/PaperTrail) | Browse the source, [sample orders](orders.json) and [commit history](https://github.com/anish-143/PaperTrail/commits/main/). |
+| [Code walkthrough](WALKTHROUGH.md) | Trace a change from the React form to SQLite and check how conflicting edits are handled. |
+
+The Render demo ([deployment configuration](render.yaml)) uses fictional data. Each browser session has its own temporary database that resets after 30 minutes or a server restart. Use sample data only.
 
 The app uses React, TypeScript, Vite and SQLite (Node's built-in `node:sqlite` module).
 
@@ -14,14 +26,14 @@ npm test
 npm start
 ```
 
-- Operations: http://127.0.0.1:3000
-- Customer tracking: http://127.0.0.1:3001
+- [Local operations dashboard](http://127.0.0.1:3000)
+- [Local customer tracking](http://127.0.0.1:3001)
 
 Click an order reference to see its details. Enter your name before making a change. For a customer lookup, try `PT-1003` and `mei.tanaka@example.com`.
 
 The database (`papertrail.sqlite`) is created on the first run. Changes survive a restart. To restore the sample data, stop the app, rename the database file as a backup, and restart. The frontend is built when the server starts.
 
-The [3:20 demo](PaperTrail.mp4) follows Daniel’s order through Operations and customer tracking, then explains the morning picks function at 2:30. [Walk through one order in the current code](WALKTHROUGH.md).
+`npm test` runs TypeScript checks and tests for [business rules](rules.test.ts), [database persistence](database.test.ts) and [API behavior](server.test.ts).
 
 ## Assumptions
 
@@ -56,10 +68,6 @@ I spent about six hours on the project, including learning TypeScript, testing a
 
 ## Limits and next steps
 
-This local demo trusts typed staff names. Anyone with access to the staff port can read and update orders. Before public hosting, I would add staff authentication, access controls and customer lookup rate limits.
+The demo trusts typed staff names. Anyone can try staff actions in their own hosted session. Before using real customer data, I would add staff authentication, access controls and customer lookup rate limits.
 
 Other tabs can show outdated orders. The server rejects stale changes and lets staff refresh before retrying. My next product change would be a follow-up date so staff can distinguish holds that need a call today from those still waiting on someone else.
-
-## Render demo
-
-The free web service uses [render.yaml](render.yaml). Operations opens at `/` and customer tracking at `/customer`. Use the same browser for both pages. Render supplies `RENDER_EXTERNAL_URL` and `PORT`. Each visitor gets a temporary SQLite database with the fictional sample orders. Sessions reset after 30 minutes or when the service restarts. Anyone can try the staff actions in their own session. Use sample data only.
