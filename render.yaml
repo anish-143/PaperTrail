@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: papertrail-anish-143
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node server.ts
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24.12.0"

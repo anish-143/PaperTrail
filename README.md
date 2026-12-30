@@ -59,3 +59,7 @@ I spent about six hours on the project, including learning TypeScript, testing a
 This local demo trusts typed staff names. Anyone with access to the staff port can read and update orders. Before public hosting, I would add staff authentication, access controls and customer lookup rate limits.
 
 Other tabs can show outdated orders. The server rejects stale changes and lets staff refresh before retrying. My next product change would be a follow-up date so staff can distinguish holds that need a call today from those still waiting on someone else.
+
+## Render demo
+
+The free web service uses [render.yaml](render.yaml). Operations opens at `/` and customer tracking at `/customer`. Use the same browser for both pages. Render supplies `RENDER_EXTERNAL_URL` and `PORT`. Each visitor gets a temporary SQLite database with the fictional sample orders. Sessions reset after 30 minutes or when the service restarts. Anyone can try the staff actions in their own session. Use sample data only.

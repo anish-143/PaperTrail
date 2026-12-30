@@ -4,6 +4,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { openStore, type Store } from "./database.ts";
 import { clean } from "./rules.ts";
 
@@ -18,7 +19,8 @@ function sendJson(res: ServerResponse, status: number, value: unknown) {
 const maxBodyBytes = 8192;
 
 type JsonResult =
-  { body: Record<string, unknown> } | { error: 400 | 413; message: string };
+  | { body: Record<string, unknown> }
+  | { error: 400 | 413; message: string };
 
 async function readJson(req: IncomingMessage): Promise<JsonResult> {
   let raw = "";
@@ -44,17 +46,33 @@ async function readJson(req: IncomingMessage): Promise<JsonResult> {
 }
 
 // Only the staff listener can access the order list or change an order.
-export function createOrderServer(store: Store, staff: boolean) {
+export function createOrderServer(
+  localStore: Store | null,
+  staff: boolean,
+  demoOrigin?: string,
+) {
+  // Public demo data is temporary. Bound the number and lifetime of SQLite stores.
+  const sessions = new Map<string, { db: Store; expires: number }>();
+  function expireSessions() {
+    for (const [id, session] of sessions) {
+      if (session.expires <= Date.now()) {
+        session.db.close();
+        sessions.delete(id);
+      }
+    }
+  }
   const server = createServer(async (req, res) => {
     const address = server.address();
     if (!address || typeof address === "string") {
       return sendJson(res, 503, "Server unavailable.");
     }
 
-    const host = "127.0.0.1:" + address.port;
+    if (demoOrigin && req.method === "GET" && req.url === "/health")
+      return sendJson(res, 200, "ok");
+    const origin = demoOrigin || "http://127.0.0.1:" + address.port;
     if (
-      req.headers.host !== host ||
-      (req.headers.origin && req.headers.origin !== "http://" + host)
+      req.headers.host !== new URL(origin).host ||
+      (req.headers.origin && req.headers.origin !== origin)
     ) {
       return sendJson(res, 403, "Invalid origin.");
     }
@@ -63,18 +81,20 @@ export function createOrderServer(store: Store, staff: boolean) {
 
     try {
       if (req.method === "GET") {
-        if (staff && url === "/api/orders") {
-          return sendJson(res, 200, store.list());
-        }
-
-        if (url === "/" || /^\/assets\/[\w-]+\.(css|js)$/.test(url)) {
-          const path = url === "/" ? "dist/index.html" : "dist" + url;
+        const page = url === "/" || (demoOrigin && url === "/customer");
+        if (page || /^\/assets\/[\w-]+\.(css|js)$/.test(url)) {
+          const path = page ? "dist/index.html" : "dist" + url;
           const file = readFileSync(path, "utf8");
 
-          if (url === "/") {
+          if (page) {
             res.setHeader("Content-Type", "text/html");
             return res.end(
-              file.replace("APP_MODE", staff ? "staff" : "customer"),
+              file
+                .replace(
+                  "APP_MODE",
+                  staff && url === "/" ? "staff" : "customer",
+                )
+                .replace("APP_HOSTING", demoOrigin ? "demo" : "local"),
             );
           }
           res.setHeader(
@@ -86,10 +106,38 @@ export function createOrderServer(store: Store, staff: boolean) {
       }
 
       const match = url.match(/^\/api\/orders\/(PT-\d+)$/);
-      if (
-        req.method === "POST" &&
-        (url === "/api/status" || (staff && match))
-      ) {
+      const list = req.method === "GET" && staff && url === "/api/orders";
+      const update =
+        req.method === "POST" && (url === "/api/status" || (staff && match));
+      if (!list && !update) return sendJson(res, 404, "Unavailable.");
+      let store = localStore;
+      if (demoOrigin) {
+        expireSessions();
+        const id = req.headers.cookie?.match(
+          /(?:^|; *)pt_demo=([a-f0-9-]+)/,
+        )?.[1];
+        let session = id && sessions.get(id);
+        if (!session) {
+          if (sessions.size >= 100)
+            return sendJson(res, 503, "Demo busy. Try later.");
+          const key = randomUUID();
+          session = {
+            db: openStore(":memory:"),
+            expires: Date.now() + 1800000,
+          };
+          sessions.set(key, session);
+          res.setHeader(
+            "Set-Cookie",
+            "pt_demo=" +
+              key +
+              "; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=1800",
+          );
+        }
+        store = session.db;
+      }
+      if (!store) return sendJson(res, 503, "Unavailable.");
+      if (list) return sendJson(res, 200, store.list());
+      if (update) {
         const contentType = req.headers["content-type"]
           ?.split(";")[0]
           .trim()
@@ -137,17 +185,28 @@ export function createOrderServer(store: Store, staff: boolean) {
     }
   });
 
+  server.on("close", () => {
+    for (const session of sessions.values()) session.db.close();
+  });
   return server;
 }
 
 if (import.meta.main) {
-  const store = openStore(process.env.DB_PATH || "papertrail.sqlite");
   const port = Number(process.env.PORT || 3000);
+  if (process.env.RENDER_EXTERNAL_URL) {
+    createOrderServer(
+      null,
+      true,
+      new URL(process.env.RENDER_EXTERNAL_URL).origin,
+    ).listen(port, "0.0.0.0");
+  } else {
+    const store = openStore(process.env.DB_PATH || "papertrail.sqlite");
 
-  createOrderServer(store, true).listen(port, "127.0.0.1", () => {
-    console.log("Operations: http://127.0.0.1:" + port);
-  });
-  createOrderServer(store, false).listen(port + 1, "127.0.0.1", () => {
-    console.log("Customer: http://127.0.0.1:" + (port + 1));
-  });
+    createOrderServer(store, true).listen(port, "127.0.0.1", () => {
+      console.log("Operations: http://127.0.0.1:" + port);
+    });
+    createOrderServer(store, false).listen(port + 1, "127.0.0.1", () => {
+      console.log("Customer: http://127.0.0.1:" + (port + 1));
+    });
+  }
 }
