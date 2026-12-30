@@ -1,0 +1,129 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import type { Server } from "node:http";
+import { createOrderServer } from "./server.ts";
+import { openStore } from "./database.ts";
+
+async function listen(server: Server) {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("No TCP address");
+  return "http://127.0.0.1:" + address.port;
+}
+
+function post(url: string, body: unknown) {
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify(body),
+  });
+}
+
+test("customer requests expose only safe fields; staff routes are unavailable", async (t) => {
+  const store = openStore(":memory:");
+  const server = createOrderServer(store, false);
+  const base = await listen(server);
+  t.after(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    store.close();
+  });
+
+  const status = base + "/api/status";
+  const response = await post(status, {
+    reference: "PT-1004",
+    email: "lucas.pereira@example.com",
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    reference: "PT-1004",
+    service: "POLICE_CERT",
+    stage: "ON_HOLD",
+  });
+  assert.equal(
+    (await post(status, { reference: "PT-1004", email: "wrong@example.com" }))
+      .status,
+    404,
+  );
+  assert.equal(
+    (await post(status, { reference: "PT-1004", email: "" })).status,
+    400,
+  );
+  assert.equal((await fetch(base + "/api/orders")).status, 404);
+  assert.equal(
+    (
+      await post(base + "/api/orders/PT-1004", {
+        actor: "Sam",
+        action: "resume",
+        version: 0,
+      })
+    ).status,
+    404,
+  );
+  assert.equal(store.list().history.length, 0);
+});
+
+test("staff API rejects malformed, unauthorized and stale requests before changing data", async (t) => {
+  const store = openStore(":memory:");
+  const server = createOrderServer(store, true);
+  const base = await listen(server);
+  t.after(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    store.close();
+  });
+
+  const url = base + "/api/orders/PT-1002";
+  const request = { actor: "Sam", action: "advance", version: 0 };
+  assert.equal((await post(url, [])).status, 400);
+  assert.equal((await post(url, null)).status, 400);
+  assert.equal(
+    (
+      await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{",
+      })
+    ).status,
+    400,
+  );
+  assert.equal((await fetch(url, { method: "POST", body: "{}" })).status, 415);
+  assert.equal(
+    (await post(url, { ...request, reason: "a".repeat(9000) })).status,
+    413,
+  );
+  assert.equal(
+    (
+      await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://example.com",
+        },
+        body: JSON.stringify(request),
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await post(url, { ...request, stage: "DELIVERED" })).status,
+    400,
+  );
+  assert.equal((await post(url, { ...request, action: "resume" })).status, 400);
+  assert.equal(
+    (await post(url, { ...request, action: "hold", reason: " " })).status,
+    400,
+  );
+  assert.equal(store.list().history.length, 0);
+
+  const valid = await post(url, request);
+  assert.equal(valid.status, 200);
+  assert.equal((await post(url, request)).status, 409);
+  const rows = store.list().rows;
+  assert.equal(
+    rows.find((order) => order.reference === "PT-1002")?.stage,
+    "SUBMITTED",
+  );
+  assert.equal(store.list().history.length, 1);
+});

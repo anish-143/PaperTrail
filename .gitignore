@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.sqlite*
+.recording/
+*.log
+
+.env
+.env.*
