@@ -38,10 +38,12 @@ Types do not validate external JSON at runtime. The server checks the request sh
 4. Resume restores `DOCS_CHECKED` and clears the live hold fields. The old reason is kept in history. Advance moves the order to `SUBMITTED`.
 5. On the customer page, use PT-1002 and daniel.okoro@example.com. The lookup SQL selects only reference, service and stage. In the browser Network panel, check that the response contains no internal fields.
 
-## Practice before the interview
+## Verify the shortlist
 
-- Change the fingerprint target from three to four working days. Predict the new due date for a Friday receipt, run the tests and explain which expectations change. Restore the target.
-- Change the shortlist limit from ten to five and check the test failures. Restore the limit.
-- Open the same order in two tabs. Make a change in one, then try changing the other. Explain the HTTP 409 response and refresh.
-- Explain why `move` checks the current stage on the server rather than accepting a destination chosen by the client.
-- Read the rollback test and explain why an order must not change if its audit history cannot be saved.
+Open Morning picks with the original data. Grace and Elif are both due on 8 January. Grace entered her stage on 6 January and Elif on 8 January, so Grace comes first. Priya’s two orders share both dates, so PT-1007 comes before PT-1008 by reference.
+
+In [rules.test.ts](rules.test.ts), the sample test checks the full order of the ten picks. A larger test reverses the input references and includes an urgent customer request and an older stage entry. This checks that the result depends on the ranking rules even when the input arrives in a different order.
+
+## Verify conflicting edits
+
+Open PT-1002 in two tabs. Change it in the first, then try to update the stale copy in the second. The second request should return HTTP 409. Click **Refresh orders** to see the first change. The rejected request should leave no history entry.

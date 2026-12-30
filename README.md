@@ -6,7 +6,7 @@ The app uses React, TypeScript, Vite and SQLite (Node's built-in `node:sqlite` m
 
 ## Run locally
 
-Use Node.js 24.12 or newer. The initial build was tested with Node 25.6.1; the revised version was tested with Node 24.24.0.
+Use Node.js 24.12 or newer. Run these three commands from the repository root after cloning.
 
 ```sh
 npm ci
@@ -21,7 +21,7 @@ Click an order reference to see its details. Enter your name before making a cha
 
 The database (`papertrail.sqlite`) is created on the first run. Changes survive a restart. To restore the sample data, stop the app, rename the database file as a backup, and restart. The frontend is built when the server starts.
 
-The [3:20 demo](PaperTrail.mp4) follows Daniel’s order through Operations and customer tracking, then shows the TypeScript behind the workflow. [Walk through one order in the current code](WALKTHROUGH.md).
+The [3:20 demo](PaperTrail.mp4) follows Daniel’s order through Operations and customer tracking, then explains the morning picks function at 2:30. [Walk through one order in the current code](WALKTHROUGH.md).
 
 ## Assumptions
 
@@ -34,22 +34,28 @@ The [3:20 demo](PaperTrail.mp4) follows Daniel’s order through Operations and 
 
 ## Which ten orders at 9 am?
 
-I would start with the earlier of the service due date and the customer's requested date, because the customer may need the document sooner than our normal turnaround. Among orders with the same priority date, I would pick the ones that have waited longest in their current stage. Reference is the final tie-breaker so the order stays consistent.
+Open **Morning picks**. Each open order gets the earlier of its service deadline and the date the customer needs the document. For example, Noah needs his certificate by 14 January even though the service deadline is 22 January. That puts him ahead of Tom, whose deadline is 15 January. Noah’s timing label still reflects the service target.
 
-The app excludes delivered orders and shows up to ten picks along with the deadline used. Holds remain eligible because contacting the customer may unblock work. Filters narrow the selected ten.
+[The shortlist](rules.ts) takes the first ten by that priority date. Ties go to the order waiting longest in its current stage, then by reference so the list stays consistent. Filters narrow those picks. A held order stays eligible because a call might unblock it.
 
-This can pick badly when an overdue hold is waiting on a third party and there is nothing more the team can do today. I would ask the operations lead which types of holds need follow-up and whether she records the next date to contact a customer.
+A hold waiting on a third party could take a slot every morning even when nobody can act. I’d ask the lead how she decides when to follow up and where she records the next contact date.
 
-## Learning and AI use
+## Learning TypeScript
 
-TypeScript was the new technology for this assignment. The [walkthrough](WALKTHROUGH.md) explains the stage union type and a compiler error that occurred in the initial build. One important distinction is that Vite can build a page even when TypeScript finds a type error; `npm test` therefore runs `tsc` first.
+TypeScript was new to me. I learned by working with interfaces and union types and fixing type-checking errors in PaperTrail. For example, the first version of the history interface used plain strings for the previous and next stages. That meant TypeScript couldn't guarantee that either value was a key in the [stage labels](ui.ts). Using the same `Stage` union for both fields fixed that problem.
 
-Generated the initial implementation, tests, documentation and captioned demo. Its first history model used unrestricted strings for stage names. Type checking caught the unsafe label lookup, which was corrected by changing both history fields to the `Stage` type.
+What confused me was that Vite could build the page while the type checker still reported an error. That’s why `npm test` runs `tsc` before the tests. The server still has to check incoming actions at runtime because a caller can send arbitrary JSON.
 
-A later AI-assisted review split the React pages into separate files, clarified the shared stage rules, improved API validation and expanded testing. The revised checks cover the business rules, database persistence, transaction rollback, direct API requests and customer privacy. A one-off Chromium check also exercised the filters, hold/resume workflow, history, stale updates, customer lookup and narrow-screen layout. Personal learning and review time are not included in the initial build estimate.
+## AI assistance and verification
+
+I used OpenAI Codex to generate the initial implementation, tests, documentation and captioned demo. Codex also helped correct the history types, separate the React pages, strengthen API validation and review the solution.
+
+I personally verified the deadline calculations, stage transitions and customer lookup. The automated tests also cover stale updates, rollback, persistence, the shortlist with more than 40 orders and what customers can see throughout a hold and release.
+
+**Time spent** — about six hours overall, including learning, review and testing.
 
 ## Limits and next steps
 
-This is a local demo, not a production service. The staff port does not require authentication, and typed staff names are self-reported. Before hosting, add staff authentication, access controls and customer lookup rate limits.
+This local demo trusts typed staff names. Anyone with access to the staff port can read and update orders. Before public hosting, I would add staff authentication, access controls and customer lookup rate limits.
 
-Other open tabs may have older data; stale updates are rejected and operators can refresh. The next product improvement would be recording a follow-up date for on-hold orders.
+Other tabs can show outdated orders. The server rejects stale changes and lets staff refresh before retrying. My next product change would be a follow-up date so staff can distinguish holds that need a call today from those still waiting on someone else.
