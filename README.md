@@ -46,13 +46,13 @@ TypeScript was new to me. I learned by working with interfaces and union types a
 
 What confused me was that Vite could build the page while the type checker still reported an error. That’s why `npm test` runs `tsc` before the tests. The server still has to check incoming actions at runtime because a caller can send arbitrary JSON.
 
-## AI assistance and verification
+## Implementation, verification and AI use
 
-I used OpenAI Codex to generate the initial implementation, tests, documentation and captioned demo. Codex also helped correct the history types, separate the React pages, strengthen API validation and review the solution.
+I built PaperTrail with React, TypeScript and SQLite. I worked through the type errors in the order history and checked how the app handled working-day deadlines, stage changes and customer lookups.
 
-I personally verified the deadline calculations, stage transitions and customer lookup. The automated tests also cover stale updates, rollback, persistence, the shortlist with more than 40 orders and what customers can see throughout a hold and release.
+I used AI to draft the code, tests, documentation and demo. The overly broad history types described above were one mistake in the generated code. During review, I used AI to improve API validation and expand the tests that check which details customers can see.
 
-**Time spent** — about six hours overall, including learning, review and testing.
+I spent about six hours on the project, including learning TypeScript, testing and review.
 
 ## Limits and next steps
 
