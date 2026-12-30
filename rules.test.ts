@@ -124,7 +124,7 @@ test("prioritization is limited to ten even with 40+ open orders", () => {
     describe({
       ...sample,
       reference: "TEST-" + String(index).padStart(2, "0"),
-      receivedOn: "2027-01-20",
+      receivedOn: "2027-01-05",
       stageSince: "2027-01-08",
     }),
   );
@@ -132,13 +132,13 @@ test("prioritization is limited to ten even with 40+ open orders", () => {
   const earlierCustomerDeadline = describe({
     ...sample,
     reference: "URGENT",
-    receivedOn: "2027-01-20",
-    neededBy: "2027-01-14",
+    receivedOn: "2027-01-05",
+    neededBy: "2027-01-07",
   });
   const longestWait = describe({
     ...sample,
     reference: "WAITING",
-    receivedOn: "2027-01-20",
+    receivedOn: "2027-01-05",
     stageSince: "2027-01-05",
   });
   const delivered = describe({

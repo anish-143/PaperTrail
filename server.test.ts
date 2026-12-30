@@ -127,3 +127,53 @@ test("staff API rejects malformed, unauthorized and stale requests before changi
   );
   assert.equal(store.list().history.length, 1);
 });
+
+test("a hold stays private across both APIs and resuming restores the exact stage", async (t) => {
+  const store = openStore(":memory:");
+  t.after(() => store.close());
+
+  async function start(staff: boolean) {
+    const server = createOrderServer(store, staff);
+    const base = await listen(server);
+    t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    return base;
+  }
+
+  const url = (await start(true)) + "/api/orders/PT-1002";
+  const status = (await start(false)) + "/api/status";
+  const reference = "PT-1002";
+  const actor = "Sam";
+  const reason = "Check spelling with customer";
+
+  async function checkCustomer(stage: string) {
+    const response = await post(status, { reference, email: "daniel.okoro@example.com" });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { reference, service: "APOSTILLE", stage });
+  }
+
+  await checkCustomer("DOCS_CHECKED");
+  assert.equal((await post(url, { actor, action: "hold", reason, version: 0 })).status, 200);
+  await checkCustomer("ON_HOLD");
+
+  // A direct request must not bypass the hold, even with a current version.
+  assert.equal((await post(url, { actor, action: "advance", version: 1 })).status, 400);
+  assert.equal((await post(url, { actor, action: "resume", version: 1 })).status, 200);
+  await checkCustomer("DOCS_CHECKED");
+  assert.equal((await post(url, { actor, action: "advance", version: 2 })).status, 200);
+  await checkCustomer("SUBMITTED");
+
+  const { history } = store.list();
+  assert.deepEqual(
+    history.map((entry) => [entry.beforeStage, entry.afterStage, entry.reason]),
+    [
+      ["DOCS_CHECKED", "SUBMITTED", null],
+      ["ON_HOLD", "DOCS_CHECKED", reason],
+      ["DOCS_CHECKED", "ON_HOLD", reason],
+    ],
+  );
+  for (const entry of history) {
+    assert.equal(entry.reference, reference);
+    assert.equal(entry.actor, actor);
+    assert.ok(Number.isFinite(Date.parse(entry.at)));
+  }
+});
